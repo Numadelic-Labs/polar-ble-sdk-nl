@@ -1,4 +1,5 @@
 // Copyright © 2019 Polar Electro Oy. All rights reserved.
+
 package com.polar.sdk.impl
 
 import android.content.Context
@@ -4449,7 +4450,8 @@ class BDBleApiImpl private constructor(context: Context, features: Set<PolarBleS
             .timeout(10, TimeUnit.SECONDS)
             .toFlowable()
             .flatMapCompletable { discoveredServices ->
-                val completableList = PolarBleSdkFeature.entries
+//                val completableList = PolarBleSdkFeature.entries
+                val completableList =  enumValues<PolarBleSdkFeature>()
                     .filter { features.contains(it) }
                     .map { feature ->
                         makeFeatureCallbackIfNeeded(

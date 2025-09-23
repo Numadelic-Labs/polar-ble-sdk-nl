@@ -59,9 +59,12 @@ internal object PolarTrainingSessionUtils {
         )
             .collectInto(references) { refs, (path, _) ->
                 BleLogger.d(TAG, "path: $path")
+//                val dataType =
+//                    PolarTrainingSessionDataTypes.entries.firstOrNull { path.endsWith(it.deviceFileName) }
+//                        ?: PolarExerciseDataTypes.entries.firstOrNull { path.endsWith(it.deviceFileName) }
                 val dataType =
-                    PolarTrainingSessionDataTypes.entries.firstOrNull { path.endsWith(it.deviceFileName) }
-                        ?: PolarExerciseDataTypes.entries.firstOrNull { path.endsWith(it.deviceFileName) }
+                    enumValues<PolarTrainingSessionDataTypes>().firstOrNull { path.endsWith(it.deviceFileName) }
+                        ?: enumValues<PolarExerciseDataTypes>().firstOrNull { path.endsWith(it.deviceFileName) }
 
                 if (dataType != null) {
                     BleLogger.d(TAG, "Data type matched: $dataType")
