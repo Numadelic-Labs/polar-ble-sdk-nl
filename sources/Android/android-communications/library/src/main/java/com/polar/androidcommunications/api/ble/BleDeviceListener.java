@@ -106,6 +106,15 @@ public abstract class BleDeviceListener {
     @NonNull
     public abstract Flowable<BleDeviceSession> search(boolean fetchKnownDevices);
 
+    //////////////////////////////////////////////////////////////////////////////
+    //// start of patch by NL
+
+    @NonNull
+    public abstract Flowable<BleDeviceSession> searchNl(boolean fetchKnownDevices);
+
+    //// end of patch by NL
+    //////////////////////////////////////////////////////////////////////////////
+
     /**
      * Set the preferred MTU. This value will be negotiated between the central and peripheral devices,
      * so it might not always take effect if peripheral is not capable
