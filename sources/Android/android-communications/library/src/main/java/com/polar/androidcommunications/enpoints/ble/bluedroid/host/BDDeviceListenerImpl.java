@@ -10,6 +10,7 @@ import static com.polar.androidcommunications.common.ble.AndroidBuildUtils.getMo
 import static com.polar.androidcommunications.enpoints.ble.bluedroid.host.connection.ConnectionHandler.MTU_SKIP_NEGOTIATION;
 import static com.polar.androidcommunications.enpoints.ble.bluedroid.host.connection.ConnectionHandler.POLAR_PREFERRED_MTU;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -18,6 +19,7 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.le.ScanFilter;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
@@ -162,6 +164,67 @@ public class BDDeviceListenerImpl extends BleDeviceListener {
                     scanCallback.clientRemoved();
                 });
     }
+
+    //////////////////////////////////////////////////////////////////////////////
+    //// start of patch by NL
+    ///
+    private boolean hasPermissionNl(String permission) {
+        PackageManager pm = context.getPackageManager();
+        int permissionStatus = pm.checkPermission(permission, context.getPackageName());
+        return permissionStatus == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @SuppressLint("MissingPermission")
+    @NonNull
+    @Override
+    public Flowable<BleDeviceSession> searchNl(final boolean fetchKnownDevices) {
+        final boolean hasFineLocationPermission = hasPermissionNl(Manifest.permission.ACCESS_FINE_LOCATION);
+        final boolean hasBluetoothScanPermission = hasPermissionNl(Manifest.permission.BLUETOOTH_SCAN);
+        final FlowableEmitter<BleDeviceSession>[] subscriber1 = new FlowableEmitter[1];
+        return Flowable.create((FlowableOnSubscribe<BleDeviceSession>) subscriber -> {
+                            if (fetchKnownDevices) {
+                                List<BluetoothDevice> devices =
+                                        btManager.getDevicesMatchingConnectionStates(BluetoothProfile.GATT,
+                                                new int[]{BluetoothProfile.STATE_CONNECTED | BluetoothProfile.STATE_CONNECTING});
+                                for (BluetoothDevice device : devices) {
+                                    if (device.getType() == BluetoothDevice.DEVICE_TYPE_LE && sessions.getSession(device) == null) {
+                                        BDDeviceSessionImpl newDevice = new BDDeviceSessionImpl(context, device, scanCallback, bondingManager, factory);
+                                        sessions.addSession(newDevice);
+                                    }
+                                }
+                                Set<BluetoothDevice> bondedDevices = bluetoothAdapter.getBondedDevices();
+                                for (BluetoothDevice device : bondedDevices) {
+                                    if (device.getType() == BluetoothDevice.DEVICE_TYPE_LE && sessions.getSession(device) == null) {
+                                        BDDeviceSessionImpl newDevice = new BDDeviceSessionImpl(context, device, scanCallback, bondingManager, factory);
+                                        sessions.addSession(newDevice);
+                                    }
+                                }
+                                Set<BleDeviceSession> sessionsList = sessions.copyDeviceList();
+                                for (BleDeviceSession deviceSession : sessionsList) {
+                                    subscriber.onNext(deviceSession);
+                                }
+                            }
+
+                            // Scanning for bluetooth requires FINE_LOCATION permission
+                            // If fetchKnownDevices is true and the permission is not granted do not
+                            // try to start scan. If fetchKnownDevices let it fail so that the caller
+                            // can see the error.
+                            if ((hasFineLocationPermission && hasBluetoothScanPermission) || !fetchKnownDevices) {
+                                subscriber1[0] = subscriber;
+                                observers.add(subscriber);
+                                scanCallback.clientAdded();
+                            }
+                        },
+                        BackpressureStrategy.BUFFER)
+                .onBackpressureBuffer(200, () -> BleLogger.w(TAG, "search backpressure buffer full"), BackpressureOverflowStrategy.DROP_OLDEST)
+                .doFinally(() -> {
+                    observers.remove(subscriber1[0]);
+                    scanCallback.clientRemoved();
+                });
+    }
+
+    //// end of patch by NL
+    //////////////////////////////////////////////////////////////////////////////
 
     @Override
     public void setPreferredMtu(int mtu) throws BleInvalidMtu {

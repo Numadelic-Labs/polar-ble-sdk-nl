@@ -64,7 +64,6 @@ import com.polar.sdk.api.model.sleep.PolarNightlyRechargeData
 import com.polar.sdk.api.model.sleep.PolarSleepAnalysisResult
 import com.polar.sdk.api.model.sleep.PolarSleepData
 import com.polar.sdk.api.model.sleep.PolarSleepApiServiceEventPayload
-import com.polar.sdk.impl.BDBleApiImpl.FetchRecursiveCondition
 import com.polar.sdk.impl.utils.CaloriesType
 import com.polar.sdk.impl.utils.PolarActivityUtils
 import com.polar.sdk.impl.utils.PolarAutomaticSamplesUtils
@@ -820,6 +819,101 @@ class BDBleApiImpl private constructor(context: Context, features: Set<PolarBleS
             }
         }
     }
+
+    //////////////////////////////////////////////////////////////////////////////
+    //// start of patch by NL
+
+    fun searchForDeviceNl(fetchKnownDevices: Boolean): Flowable<PolarDeviceInfo> {
+        // when fetchKnownDevices is true apply at least some filtering to find polar devices
+        val namePrefix = if (fetchKnownDevices) "Polar" else null
+        return searchForDeviceNl(withDeviceNameFilterPrefix = namePrefix, fetchKnownDevices)
+    }
+
+    fun searchForDeviceNl(withDeviceNameFilterPrefix: String?, fetchKnownDevices: Boolean): Flowable<PolarDeviceInfo> {
+        val prefix = withDeviceNameFilterPrefix
+        listener?.let {
+            return it.searchNl(fetchKnownDevices)
+                .distinct()
+                .filter { bleDeviceSession: BleDeviceSession ->
+//                    val name = bleDeviceSession.advertisementContent.name
+                    val advertisementContent = bleDeviceSession.advertisementContent
+                    val device = bleDeviceSession.bluetoothDevice
+                    val name = if (advertisementContent.advertisementDataAll.size > 0) advertisementContent.name else device.name
+                    return@filter prefix == null || name.startsWith(prefix, ignoreCase = true)
+                }
+                .map { bleDeviceSession: BleDeviceSession ->
+                    val advertisementContent = bleDeviceSession.advertisementContent
+                    val device = bleDeviceSession.bluetoothDevice
+//                    log(
+//                        "searchForDeviceNl device "
+//                                + " advertisementContent.size '" + (advertisementContent.advertisementDataAll.size) + "'"
+//                                + " addr '" + device.getAddress() + "'"
+//                                + " name '" + device.getName() + "'"
+//                                + " alias '" + device.getAlias() + "'"
+//                                + " type '" + device.getType() + "'"
+//                                + " uuids " + device.getUuids().size + " '" + (if (device.getUuids().size > 0) device.getUuids()[0].toString() else "'")
+//                    )
+                    if (fetchKnownDevices && advertisementContent.advertisementDataAll.size == 0) {
+                        val lastSpaceInName = device.name.lastIndexOf(' ')
+                        val deviceIdFromName = if (lastSpaceInName > 0 && lastSpaceInName < device.name.length - 5) device.name.substring(lastSpaceInName + 1) else device.name
+                        PolarDeviceInfo(
+                            deviceId = deviceIdFromName, // semi-fake
+                            address = device.address,
+                            rssi = 0,  // fake
+                            name = device.name,
+                            isConnectable = true, // fake
+                            hasHeartRateService = true, //fake
+                            hasFileSystemService = false,  //fake
+                        )
+                    } else {
+                        PolarDeviceInfo(
+                            deviceId = bleDeviceSession.polarDeviceId,
+                            address = bleDeviceSession.address,
+                            rssi = bleDeviceSession.rssi,
+                            name = bleDeviceSession.name,
+                            isConnectable = bleDeviceSession.isConnectableAdvertisement,
+                            hasHeartRateService = bleDeviceSession.advertisementContent.containsService(
+                                HR_SERVICE_16BIT_UUID
+                            ),
+                            hasFileSystemService = bleDeviceSession.advertisementContent.containsService(
+                                PFTP_SERVICE_16BIT_UUID
+                            ),
+                        )
+                    }
+                }
+        }
+        return Flowable.error(PolarBleSdkInstanceException("PolarBleApi instance is shutdown"))
+    }
+
+    @Throws(PolarInvalidArgument::class)
+    fun connectToDeviceNl(identifier: String, amongKnownDevices: Boolean) {
+        val session = fetchSession(identifier)
+//        log("Polar.connectToDeviceNl connecting to '${identifier}', session=${session}/state=${session?.sessionState}")
+        if (session == null || session.sessionState == DeviceSessionState.SESSION_CLOSED) {
+            if (connectSubscriptions.containsKey(identifier)) {
+                connectSubscriptions[identifier]?.dispose()
+                connectSubscriptions.remove(identifier)
+            }
+            if (session != null) {
+                openConnection(session)
+            } else {
+                listener?.let {
+                    connectSubscriptions[identifier] = it.searchNl(amongKnownDevices)
+                        .filter { bleDeviceSession: BleDeviceSession -> if (identifier.contains(":")) bleDeviceSession.address == identifier else bleDeviceSession.polarDeviceId == identifier }
+                        .take(1)
+                        .observeOn(Schedulers.io())
+                        .subscribe(
+                            { session: BleDeviceSession -> openConnection(session) },
+                            { error: Throwable -> logError("connect search error with device: " + identifier + " error: " + error.message) },
+                            { log("connect search completed for $identifier") })
+                }
+            }
+        }
+    }
+
+    //// end of patch by NL
+    //////////////////////////////////////////////////////////////////////////////
+
 
     @Throws(PolarInvalidArgument::class)
     override fun disconnectFromDevice(identifier: String) {
