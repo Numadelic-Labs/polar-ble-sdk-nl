@@ -26,7 +26,13 @@ import java.util.function.Predicate
 import kotlin.streams.toList
 
 internal class BDScanCallback(
-    context: Context,
+    //////////////////////////////////////////////////////////////////////////////
+    //// start of patch by NL
+    // context is used by hasBtScanPermissionsNl call
+    //context: Context,
+    private val context: Context,
+    //// end of patch by NL
+    //////////////////////////////////////////////////////////////////////////////
     private val bluetoothAdapter: BluetoothAdapter,
     private val scanCallbackInterface: BDScanCallbackInterface
 ) {
@@ -161,6 +167,24 @@ internal class BDScanCallback(
     private fun scannerIdleState(action: ScanAction) {
         when (action) {
             ScanAction.ENTRY -> {
+                //////////////////////////////////////////////////////////////////////////////
+                //// start of patch by NL
+                //bluetoothAdapter.isEnabled
+                //if (bluetoothAdapter.isEnabled && scanCallbackInterface.isScanningNeeded()) {
+                //    changeState(ScannerState.SCANNING)
+                //}
+                // do not try to start full scanning if we have no permissions
+                if (bluetoothAdapter.isEnabled && scanCallbackInterface.isScanningNeeded()) {
+                    if (BDDeviceListenerImpl.hasBtScanPermissionsNl(context)) {
+                        changeState(ScannerState.SCANNING)
+                    } else {
+                        BleLogger.d(TAG, "Skipped scan start in scannerIdleState, because of no permissions")
+                        changeState(ScannerState.IDLE)
+                    }
+                }
+                //// end of patch by NL
+                //////////////////////////////////////////////////////////////////////////////
+
                 bluetoothAdapter.isEnabled
                 if (bluetoothAdapter.isEnabled && scanCallbackInterface.isScanningNeeded()) {
                     changeState(ScannerState.SCANNING)
@@ -228,8 +252,20 @@ internal class BDScanCallback(
     private fun scannerScanningState(action: ScanAction) {
         when (action) {
             ScanAction.ENTRY -> {
+                //////////////////////////////////////////////////////////////////////////////
+                //// start of patch by NL
                 // start scanning
-                startScanning()
+                //startScanning()
+                // do not try to start full scanning if we
+                // start scanning
+                if (BDDeviceListenerImpl.hasBtScanPermissionsNl(context)) {
+                    startScanning()
+                } else {
+                    BleLogger.d(TAG, "Skipped scan start in scannerScanningState, because of no permissions")
+                    changeState(ScannerState.IDLE)
+                }
+                //// end of patch by NL
+                //////////////////////////////////////////////////////////////////////////////
             }
             ScanAction.EXIT -> {
                 // stop scanning
