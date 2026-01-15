@@ -167,19 +167,24 @@ public class BDDeviceListenerImpl extends BleDeviceListener {
 
     //////////////////////////////////////////////////////////////////////////////
     //// start of patch by NL
-    ///
-    private boolean hasPermissionNl(String permission) {
+    ////
+    private static boolean hasPermissionNl(Context context, String permission) {
         PackageManager pm = context.getPackageManager();
         int permissionStatus = pm.checkPermission(permission, context.getPackageName());
         return permissionStatus == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static boolean hasBtScanPermissionsNl(Context context) {
+        final boolean hasFineLocationPermission = hasPermissionNl(context, Manifest.permission.ACCESS_FINE_LOCATION);
+        final boolean hasBluetoothScanPermission = hasPermissionNl(context, Manifest.permission.BLUETOOTH_SCAN);
+        return hasFineLocationPermission && hasBluetoothScanPermission;
     }
 
     @SuppressLint("MissingPermission")
     @NonNull
     @Override
     public Flowable<BleDeviceSession> searchNl(final boolean fetchKnownDevices) {
-        final boolean hasFineLocationPermission = hasPermissionNl(Manifest.permission.ACCESS_FINE_LOCATION);
-        final boolean hasBluetoothScanPermission = hasPermissionNl(Manifest.permission.BLUETOOTH_SCAN);
+        final boolean hasBluetoothScanPermission = hasBtScanPermissionsNl(context);
         final FlowableEmitter<BleDeviceSession>[] subscriber1 = new FlowableEmitter[1];
         return Flowable.create((FlowableOnSubscribe<BleDeviceSession>) subscriber -> {
                             if (fetchKnownDevices) {
@@ -209,7 +214,7 @@ public class BDDeviceListenerImpl extends BleDeviceListener {
                             // If fetchKnownDevices is true and the permission is not granted do not
                             // try to start scan. If fetchKnownDevices let it fail so that the caller
                             // can see the error.
-                            if ((hasFineLocationPermission && hasBluetoothScanPermission) || !fetchKnownDevices) {
+                            if (hasBluetoothScanPermission || !fetchKnownDevices) {
                                 subscriber1[0] = subscriber;
                                 observers.add(subscriber);
                                 scanCallback.clientAdded();

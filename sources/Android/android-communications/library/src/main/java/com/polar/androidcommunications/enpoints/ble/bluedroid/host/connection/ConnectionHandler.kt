@@ -299,7 +299,23 @@ class ConnectionHandler(
             }
             ConnectionHandlerAction.DEVICE_DISCONNECTED -> {
                 if (current === session) {
-                    updateSessionState(session, DeviceSessionState.SESSION_OPEN_PARK)
+                    //////////////////////////////////////////////////////////////////////////////
+                    //// start of patch by NL
+                    // We do not want switch to DeviceSessionState.SESSION_OPEN_PARK when initial
+                    // connection has failed because it breaks the "no permissions" mode
+                    // when we use only known devices. See fetchKnownDevices flag in
+                    // BDDeviceListenerImpl/BleDeviceListener.searchNl.
+                    // If we switch SESSION_OPEN_PARK because we tried to connect to a known
+                    // device and failed, a bluetooth scan will be started and it will fail if
+                    // we have no permissions.
+                    // updateSessionState(session, DeviceSessionState.SESSION_OPEN_PARK)
+                    if (session.sessionState == DeviceSessionState.SESSION_OPENING) {
+                        updateSessionState(session, DeviceSessionState.SESSION_CLOSED)
+                    } else {
+                        updateSessionState(session, DeviceSessionState.SESSION_OPEN_PARK)
+                    }
+                    //// end of patch by NL
+                    //////////////////////////////////////////////////////////////////////////////
                     changeState(session, ConnectionHandlerState.FREE)
                 } else {
                     handleDeviceDisconnected(session)
