@@ -4850,27 +4850,12 @@ class BDBleApiImpl private constructor(context: Context, features: Set<PolarBleS
 
         deviceAvailableFeaturesDisposable[session.address] = disposableAvailableFeatures
 
-        val hrClient = session.fetchClient(HR_SERVICE) as? BleHrClient
-        if (hrClient != null) {
-            callback?.bleSdkFeatureReady(deviceId, PolarBleSdkFeature.FEATURE_HR)
+        // NL patch: removed a duplicate HR notifications subscription that used to live here.
+        // The discovery-based handler below (HR_SERVICE branch) already subscribes and
+        // dispatches callback.hrNotificationReceived, so the previous block here caused
+        // every HR notification (and its RR intervals) to be delivered to the consumer twice.
+        // See: vendored fork notes in polar-ble-sdk-nl.
 
-            hrClient.observeHrNotifications(true)
-                ?.observeOn(AndroidSchedulers.mainThread())
-                ?.subscribe(
-                    { data ->
-                        callback?.hrNotificationReceived(
-                            deviceId,
-                            PolarHrData.PolarHrSample(
-                                data.hrValue, 0, 0,
-                                data.rrsMs, data.rrPresent,
-                                data.sensorContact, data.sensorContactSupported
-                            )
-                        )
-                    },
-                    { error -> BleLogger.e(TAG, "HR notification error: $error") }
-                )
-        }
-        
         val disposableDataMonitor = session.monitorServicesDiscovered(true)
             .timeout(120, TimeUnit.SECONDS)
             .toFlowable()
