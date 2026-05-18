@@ -1,6 +1,7 @@
 buildscript {
-//    ext.kotlin_version = '1.9.22'
-    ext.kotlin_version = '1.7.0'
+    // NL: kept 1.9.22 to match library/build.gradle's kotlin-stdlib and support
+    // Kotlin 1.9 features in 6.16.0 sources (e.g. `EnumClass.entries`).
+    ext.kotlin_version = '1.9.22'
     ext.protobuf_version = '0.9.1'
 
     repositories {

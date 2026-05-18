@@ -996,7 +996,7 @@ class BDBleApiImpl private constructor(context: Context, features: Set<PolarBleS
 
     @Throws(PolarInvalidArgument::class)
     fun connectToDeviceNl(identifier: String, amongKnownDevices: Boolean) {
-        val session = fetchSession(identifier)
+        val session = fetchSession(identifier, listener)
 //        log("Polar.connectToDeviceNl connecting to '${identifier}', session=${session}/state=${session?.sessionState}")
         if (session == null || session.sessionState == DeviceSessionState.SESSION_CLOSED) {
             if (connectSubscriptions.containsKey(identifier)) {

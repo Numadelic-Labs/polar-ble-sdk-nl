@@ -65,15 +65,15 @@ android {
     }
 
     compileOptions {
-//        sourceCompatibility JavaVersion.VERSION_21
-//        targetCompatibility JavaVersion.VERSION_21
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        // NL: bumped to 17 because 6.16.0 sources use Java 16+ pattern matching
+        // in `instanceof` (e.g. BlePsFtpClient.java:808). Java 17 is LTS.
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
 //        coreLibraryDesugaringEnabled true
     }
 
     kotlinOptions {
-        jvmTarget = '11'
+        jvmTarget = '17'
     }
 
     publishing {
